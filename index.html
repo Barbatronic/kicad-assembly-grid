@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KiCad BOM - Axis Master</title>
+    <style>
+        :root {
+            --top-color: #e3f2fd; --top-border: #1e88e5;
+            --bot-color: #ffebee; --bot-border: #e53935;
+            --bg: #f8f9fa;
+            --gap: 5px;
+            --off-x: 0px; --off-y: 0px;
+        }
+        
+        body { 
+            font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); margin: 0; padding: 0;
+            color: #333; height: 100vh; width: 100vw; overflow: hidden; display: flex; flex-direction: column;
+            user-select: none;
+        }
+        
+        /* HEADER */
+        .controls {
+            background: white; padding: 5px 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+            z-index: 10; flex-shrink: 0; border-bottom: 3px solid #1e88e5;
+            font-size: 0.8rem;
+        }
+
+        .btn-row { display: flex; gap: 5px; }
+        
+        /* GROUPE DE CONTROLE */
+        .control-group { display: flex; flex-direction: column; align-items: center; border-right: 1px solid #eee; padding-right: 8px; }
+        .control-group label { font-size: 0.6rem; font-weight: bold; color: #666; text-transform: uppercase; margin-bottom: 1px;}
+        input[type=range] { cursor: pointer; width: 80px; height: 10px; }
+        
+        /* SELECT MODE */
+        select { padding: 4px; border-radius: 4px; border: 1px solid #ccc; font-size: 0.8rem; font-weight: bold; background: #eee; }
+
+        /* BOUTONS */
+        .btn {
+            padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; 
+            font-weight: 600; font-size: 0.8rem; background: #fff; color: #333;
+            display: flex; align-items: center; gap: 4px;
+        }
+        .btn:active { background: #ddd; }
+        .btn-toggle.active { background: #1e88e5; color: white; border-color: #1565c0; }
+        .btn-save { color: #2e7d32; }
+        .btn-load { color: #1565c0; }
+
+        /* CONTENU */
+        #content-area {
+            flex-grow: 1; position: relative; padding: 0;
+            margin-left: var(--off-x); margin-top: var(--off-y);
+            box-sizing: border-box; overflow: hidden;
+            /* Debug visuel de la zone dispo si besoin */
+            /* border: 1px dashed red; */ 
+        }
+
+        #grid-container {
+            display: grid;
+            grid-template-columns: repeat(var(--cols, 10), 1fr);
+            gap: var(--gap);
+            padding: 2px;
+        }
+
+        /* CARTES */
+        .card {
+            aspect-ratio: 1 / 1;
+            border: 1px solid #ccc; border-radius: 4px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+            background: white; overflow: hidden; position: relative; cursor: pointer;
+            box-sizing: border-box;
+        }
+        .card.top { background-color: var(--top-color); border-color: var(--top-border); }
+        .card.bottom { background-color: var(--bot-color); border-color: var(--bot-border); }
+        .card.done { opacity: 0.2; filter: grayscale(100%); }
+
+        .card .ref { font-weight: 800; font-size: 1.1em; color: #111; max-width: 98%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .card .val { font-size: 0.8em; margin-top: 1px; color: #444; font-weight: 500; }
+        .card .qty {
+            position: absolute; top: 0; right: 0; background: rgba(255,255,255,0.8); color: #000;
+            font-size: 0.65em; font-weight: bold; padding: 1px 4px; border-bottom-left-radius: 4px;
+        }
+
+        /* FOOTER */
+        #pagination-bar {
+            background: white; padding: 5px; display: flex; justify-content: center; gap: 15px;
+            border-top: 1px solid #ccc; flex-shrink: 0; align-items: center; height: 40px;
+        }
+        .nav-btn { background: #2c3e50; color: white; border: none; padding: 5px 15px; border-radius: 4px; font-size: 1rem; cursor: pointer; }
+        
+        /* INFO BULLE MATRIX */
+        #matrix-info { font-weight: bold; color: #e65100; font-size: 0.8rem; }
+
+        /* DROP */
+        #drop-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.95); display: flex; justify-content: center; align-items: center; z-index: 50;
+        }
+        #drop-box { border: 4px dashed #1e88e5; padding: 40px; border-radius: 10px; color: #1e88e5; font-size: 1.2rem; cursor: pointer; background: #f0f9ff; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="controls">
+    <div class="btn-row">
+        <button class="btn" onclick="location.reload()">↺</button>
+        <button class="btn btn-save" onclick="saveSettings()">💾</button>
+        <button class="btn btn-load" onclick="loadSettings()">📂</button>
+    </div>
+
+    <button class="btn btn-toggle active" id="btn-group" onclick="toggleGrouping()">📦 Groupé</button>
+
+    <div class="control-group" style="background:#e3f2fd; padding:2px 5px; border-radius:4px;">
+        <label>Priorité</label>
+        <select id="axis-mode" onchange="updateLayout()">
+            <option value="col">Colonnes</option>
+            <option value="row">Lignes</option>
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label>Nombre</label> <input type="range" id="main-slider" min="2" max="30" value="8" oninput="updateLayout()">
+    </div>
+    
+    <div class="control-group"><label>Gap</label><input type="range" id="gap-slider" min="0" max="30" value="5" oninput="updateLayout()"></div>
+    <div class="control-group"><label>Off X</label><input type="range" id="off-x-slider" min="0" max="200" value="0" oninput="updateLayout()"></div>
+    <div class="control-group"><label>Off Y</label><input type="range" id="off-y-slider" min="0" max="200" value="0" oninput="updateLayout()"></div>
+
+    <div id="matrix-info">-- x --</div>
+</div>
+
+<div id="content-area">
+    <div id="grid-container"></div>
+</div>
+
+<div id="pagination-bar" class="hidden">
+    <button class="nav-btn" id="btn-prev" onclick="changePage(-1)">◀</button>
+    <div style="text-align:center;">
+        <span style="font-weight:bold;" id="page-display">1 / 1</span>
+        <div style="font-size:0.7rem; color:#666;" id="page-info"></div>
+    </div>
+    <button class="nav-btn" id="btn-next" onclick="changePage(1)">▶</button>
+</div>
+
+<div id="drop-overlay">
+    <div id="drop-box">📂 Glissez votre .kicad_pcb</div>
+    <input type="file" id="file-input" accept=".kicad_pcb" style="display: none;">
+</div>
+
+<script>
+    // VARS
+    const grid = document.getElementById('grid-container');
+    const contentArea = document.getElementById('content-area');
+    
+    // Inputs
+    const slMain = document.getElementById('main-slider'); // Slider principal
+    const slGap = document.getElementById('gap-slider');
+    const slOffX = document.getElementById('off-x-slider');
+    const slOffY = document.getElementById('off-y-slider');
+    const selMode = document.getElementById('axis-mode');
+    const matrixInfo = document.getElementById('matrix-info');
+
+    // Data
+    let rawList = [], groupedList = [], displayList = [];
+    let isGrouped = true;
+    let currentPage = 1, itemsPerPage = 0;
+
+    // INIT
+    window.onresize = () => updateLayout();
+    document.addEventListener('keydown', (e) => {
+        if (displayList.length && e.key === "ArrowLeft") changePage(-1);
+        if (displayList.length && e.key === "ArrowRight") changePage(1);
+    });
+    
+    // FILE
+    document.getElementById('drop-box').onclick = () => document.getElementById('file-input').click();
+    document.getElementById('file-input').onchange = (e) => processFile(e.target.files[0]);
+    window.ondragover = (e) => e.preventDefault();
+    window.ondrop = (e) => { e.preventDefault(); if(e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]); };
+
+    // --- LOGIC ---
+
+    function toggleGrouping() {
+        isGrouped = !isGrouped;
+        const btn = document.getElementById('btn-group');
+        if (isGrouped) {
+            btn.classList.add('active'); btn.innerText = "📦 Groupé";
+            displayList = groupedList;
+        } else {
+            btn.classList.remove('active'); btn.innerText = "📄 Séparé";
+            displayList = rawList;
+        }
+        currentPage = 1; updateLayout();
+    }
+
+    function updateLayout() {
+        if (displayList.length === 0) return;
+
+        const val = parseInt(slMain.value);
+        const gap = parseInt(slGap.value);
+        const offX = parseInt(slOffX.value);
+        const offY = parseInt(slOffY.value);
+        const mode = selMode.value;
+
+        document.documentElement.style.setProperty('--off-x', offX + 'px');
+        document.documentElement.style.setProperty('--off-y', offY + 'px');
+
+        // Dimensions dispos (On prend window.innerHeight pour être sûr d'avoir la vraie taille visible)
+        // On soustrait la hauteur du header (~55px) et footer (~50px) et offsets
+        const headerH = document.querySelector('.controls').offsetHeight;
+        const footerH = document.getElementById('pagination-bar').offsetHeight;
+        
+        const availW = contentArea.clientWidth - offX - 10;
+        const availH = window.innerHeight - headerH - footerH - offY - 10;
+
+        let cols, rows, cardSize;
+
+        if (mode === 'col') {
+            // MODE COLONNES (Comportement classique)
+            cols = val;
+            // Largeur Totale = (cols * size) + ((cols-1) * gap)
+            // size = (Largeur - gaps) / cols
+            cardSize = (availW - ((cols - 1) * gap)) / cols;
+            // Calcul des lignes qui rentrent
+            rows = Math.floor(availH / (cardSize + gap));
+        } else {
+            // MODE LIGNES (Pour forcer plus de lignes)
+            rows = val;
+            // Hauteur Totale = (rows * size) + ((rows-1) * gap)
+            // size = (Hauteur - gaps) / rows
+            cardSize = (availH - ((rows - 1) * gap)) / rows;
+            // Calcul des colonnes qui rentrent en largeur
+            cols = Math.floor(availW / (cardSize + gap));
+        }
+
+        // Sécurités
+        if (cols < 1) cols = 1;
+        if (rows < 1) rows = 1;
+        
+        // Application CSS
+        grid.style.setProperty('--cols', cols);
+        grid.style.setProperty('--gap', gap + 'px');
+
+        // Feedback utilisateur
+        matrixInfo.innerText = `${cols} Col x ${rows} Lig`;
+
+        // Pagination
+        itemsPerPage = cols * rows;
+        const totalPages = Math.ceil(displayList.length / itemsPerPage);
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        renderPage(totalPages);
+    }
+
+    function renderPage(totalPages) {
+        grid.innerHTML = '';
+        const start = (currentPage - 1) * itemsPerPage;
+        const pageItems = displayList.slice(start, start + itemsPerPage);
+
+        pageItems.forEach(item => {
+            const card = document.createElement('div');
+            card.className = `card ${item.side}`;
+            const isMulti = (isGrouped && item.count > 1);
+            
+            card.innerHTML = `
+                <div class="ref">${isMulti ? item.refsList[0] + '..' : item.ref}</div>
+                <div class="val">${item.val}</div>
+                ${isMulti ? `<div class="qty">${item.count}</div>` : ''}
+            `;
+            
+            card.title = `Ref: ${item.refs}\nVal: ${item.val}\nPkg: ${item.footprint}`;
+            card.onclick = () => card.classList.toggle('done');
+            grid.appendChild(card);
+        });
+
+        document.getElementById('page-display').innerText = `${currentPage} / ${totalPages}`;
+        document.getElementById('page-info').innerText = `${displayList.length} total`;
+        document.getElementById('btn-prev').disabled = (currentPage === 1);
+        document.getElementById('btn-next').disabled = (currentPage === totalPages);
+    }
+
+    function changePage(delta) {
+        const t = Math.ceil(displayList.length / itemsPerPage);
+        const n = currentPage + delta;
+        if (n >= 1 && n <= t) { currentPage = n; updateLayout(); }
+    }
+
+    // --- PARSING ---
+    function processFile(file) {
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            parseKicad(e.target.result);
+            document.getElementById('drop-overlay').classList.add('hidden');
+            document.getElementById('pagination-bar').classList.remove('hidden');
+            loadSettings();
+        };
+        reader.readAsText(file);
+    }
+
+    function parseKicad(content) {
+        rawList = [];
+        let index = 0;
+        while (index < content.length) {
+            const idxF = content.indexOf('(footprint', index);
+            const idxM = content.indexOf('(module', index);
+            let start = -1;
+            if (idxF !== -1 && (idxM === -1 || idxF < idxM)) start = idxF; else if (idxM !== -1) start = idxM;
+            if (start === -1) break;
+            let balance = 0, end = start, started = false;
+            for (let i = start; i < content.length; i++) {
+                if (content[i] === '(') { balance++; started = true; } else if (content[i] === ')') { balance--; }
+                if (started && balance === 0) { end = i + 1; break; }
+            }
+            const block = content.substring(start, end);
+            
+            let ref="", val="", side="top", fp="";
+            const rN = block.match(/\(property\s+"Reference"\s+"([^"]+)"/);
+            const rO = block.match(/\(fp_text\s+reference\s+"?([^"\s)]+)"?/);
+            ref = rN ? rN[1] : (rO ? rO[1] : "");
+            
+            if (ref && ref !== "REF**" && !ref.startsWith("%")) {
+                const vN = block.match(/\(property\s+"Value"\s+"([^"]+)"/);
+                const vO = block.match(/\(fp_text\s+value\s+"?([^"\s)]+)"?/);
+                val = vN ? vN[1] : (vO ? vO[1] : "~");
+                const lM = block.match(/\(layer\s+"?([^"\s)]+)"?\)/);
+                if (lM && (lM[1].startsWith("B.") || lM[1].includes("Bottom"))) side="bottom";
+                const fM = block.match(/^\((?:footprint|module)\s+"([^"]+)"/);
+                fp = fM ? fM[1] : "";
+                rawList.push({ ref, val, side, footprint: fp, refs: ref, count: 1 });
+            }
+            index = end;
+        }
+        createGroups();
+        rawList.sort((a,b) => naturalSort(a.ref, b.ref));
+        displayList = groupedList; 
+        updateLayout();
+    }
+
+    function createGroups() {
+        const map = new Map();
+        rawList.forEach(item => {
+            const key = `${item.val}|${item.footprint}|${item.side}`;
+            if (!map.has(key)) map.set(key, { ...item, refsList: [item.ref], count: 1 });
+            else { const g = map.get(key); g.refsList.push(item.ref); g.count++; }
+        });
+        groupedList = Array.from(map.values());
+        groupedList.forEach(g => { g.refsList.sort(naturalSort); g.refs = g.refsList.join(', '); });
+        groupedList.sort((a,b) => naturalSort(a.refsList[0], b.refsList[0]));
+    }
+    function naturalSort(a, b) { return a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}); }
+
+    // SAVE/LOAD
+    function saveSettings() {
+        const s = { 
+            val: slMain.value, gap: slGap.value, x: slOffX.value, y: slOffY.value, 
+            grp: isGrouped, mode: selMode.value
+        };
+        localStorage.setItem('kbom_axis_prefs', JSON.stringify(s));
+        alert("Sauvegardé !");
+    }
+    function loadSettings() {
+        const s = JSON.parse(localStorage.getItem('kbom_axis_prefs'));
+        if (s) {
+            slMain.value = s.val; slGap.value = s.gap; slOffX.value = s.x; slOffY.value = s.y;
+            selMode.value = s.mode || 'col';
+            if (s.grp !== undefined && s.grp !== isGrouped) toggleGrouping();
+            else updateLayout();
+        }
+    }
+</script>
+
+</body>
+</html>
