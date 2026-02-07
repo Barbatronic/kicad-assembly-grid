@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>KiCad BOM - Axis Master</title>
+    <title>KiCad Assembly Grid - Demo Edition</title>
     <style>
         :root {
             --top-color: #e3f2fd; --top-border: #1e88e5;
@@ -29,16 +29,11 @@
         }
 
         .btn-row { display: flex; gap: 5px; }
-        
-        /* GROUPE DE CONTROLE */
         .control-group { display: flex; flex-direction: column; align-items: center; border-right: 1px solid #eee; padding-right: 8px; }
         .control-group label { font-size: 0.6rem; font-weight: bold; color: #666; text-transform: uppercase; margin-bottom: 1px;}
         input[type=range] { cursor: pointer; width: 80px; height: 10px; }
-        
-        /* SELECT MODE */
         select { padding: 4px; border-radius: 4px; border: 1px solid #ccc; font-size: 0.8rem; font-weight: bold; background: #eee; }
 
-        /* BOUTONS */
         .btn {
             padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; 
             font-weight: 600; font-size: 0.8rem; background: #fff; color: #333;
@@ -49,13 +44,11 @@
         .btn-save { color: #2e7d32; }
         .btn-load { color: #1565c0; }
 
-        /* CONTENU */
+        /* CONTENT */
         #content-area {
             flex-grow: 1; position: relative; padding: 0;
             margin-left: var(--off-x); margin-top: var(--off-y);
             box-sizing: border-box; overflow: hidden;
-            /* Debug visuel de la zone dispo si besoin */
-            /* border: 1px dashed red; */ 
         }
 
         #grid-container {
@@ -65,7 +58,7 @@
             padding: 2px;
         }
 
-        /* CARTES */
+        /* CARDS */
         .card {
             aspect-ratio: 1 / 1;
             border: 1px solid #ccc; border-radius: 4px;
@@ -91,16 +84,44 @@
         }
         .nav-btn { background: #2c3e50; color: white; border: none; padding: 5px 15px; border-radius: 4px; font-size: 1rem; cursor: pointer; }
         
-        /* INFO BULLE MATRIX */
         #matrix-info { font-weight: bold; color: #e65100; font-size: 0.8rem; }
 
-        /* DROP */
+        /* OVERLAY ACCUEIL */
         #drop-overlay {
             position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(255,255,255,0.95); display: flex; justify-content: center; align-items: center; z-index: 50;
+            background: rgba(255,255,255,0.98); display: flex; flex-direction: column; 
+            justify-content: center; align-items: center; z-index: 50; gap: 15px;
         }
-        #drop-box { border: 4px dashed #1e88e5; padding: 40px; border-radius: 10px; color: #1e88e5; font-size: 1.2rem; cursor: pointer; background: #f0f9ff; }
+        
+        .box { 
+            padding: 20px; border-radius: 12px; width: 300px; text-align: center; 
+            cursor: pointer; transition: transform 0.1s;
+        }
+        .box:active { transform: scale(0.98); }
+
+        /* Style spécifique des boites */
+        #demo-box { background: #f3e5f5; border: 2px solid #9c27b0; color: #7b1fa2; }
+        #demo-box:hover { background: #e1bee7; }
+
+        #drop-box { background: #f0f9ff; border: 2px dashed #1e88e5; color: #1e88e5; }
+        #drop-box:hover { background: #e3f2fd; }
+
+        #url-box { background: #f1f8e9; border: 2px solid #2e7d32; color: #2e7d32; cursor: default; }
+        
+        #url-input { 
+            width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; margin-top: 10px; 
+            box-sizing: border-box; font-size: 0.9rem;
+        }
+        #btn-go {
+            background: #2e7d32; color: white; border: none; padding: 8px 15px; 
+            border-radius: 4px; margin-top: 8px; cursor: pointer; width: 100%; font-weight: bold;
+        }
+        #btn-go:hover { background: #1b5e20; }
+        
         .hidden { display: none !important; }
+        .loading { opacity: 0.5; pointer-events: none; }
+        
+        .divider { font-weight: bold; color: #ccc; font-size: 0.8rem; }
     </style>
 </head>
 <body>
@@ -122,10 +143,7 @@
         </select>
     </div>
 
-    <div class="control-group">
-        <label>Nombre</label> <input type="range" id="main-slider" min="2" max="30" value="8" oninput="updateLayout()">
-    </div>
-    
+    <div class="control-group"><label>Nombre</label><input type="range" id="main-slider" min="2" max="30" value="8" oninput="updateLayout()"></div>
     <div class="control-group"><label>Gap</label><input type="range" id="gap-slider" min="0" max="30" value="5" oninput="updateLayout()"></div>
     <div class="control-group"><label>Off X</label><input type="range" id="off-x-slider" min="0" max="200" value="0" oninput="updateLayout()"></div>
     <div class="control-group"><label>Off Y</label><input type="range" id="off-y-slider" min="0" max="200" value="0" oninput="updateLayout()"></div>
@@ -147,43 +165,122 @@
 </div>
 
 <div id="drop-overlay">
-    <div id="drop-box">📂 Glissez votre .kicad_pcb</div>
+    
+    <div id="demo-box" class="box" onclick="loadDemo()">
+        🚀 <strong>Mode Démo</strong><br>
+        <span style="font-size:0.85rem">Tester avec le projet "MicroPAMI"</span>
+    </div>
+
+    <div class="divider">——— OU ———</div>
+
+    <div id="drop-box" class="box" onclick="document.getElementById('file-input').click()">
+        📂 <strong>Fichier Local</strong><br>
+        <span style="font-size:0.85rem">Glissez ou cliquez pour charger un .kicad_pcb</span>
+    </div>
     <input type="file" id="file-input" accept=".kicad_pcb" style="display: none;">
+
+    <div class="divider">——— OU ———</div>
+
+    <div id="url-box" class="box">
+        🌐 <strong>URL GitHub / Web</strong>
+        <input type="text" id="url-input" placeholder="https://github.com/user/repo...">
+        <button id="btn-go" onclick="loadFromUrl()">Charger l'URL</button>
+    </div>
 </div>
 
 <script>
-    // VARS
+    // --- VARIABLES ---
     const grid = document.getElementById('grid-container');
     const contentArea = document.getElementById('content-area');
     
-    // Inputs
-    const slMain = document.getElementById('main-slider'); // Slider principal
+    const slMain = document.getElementById('main-slider');
     const slGap = document.getElementById('gap-slider');
     const slOffX = document.getElementById('off-x-slider');
     const slOffY = document.getElementById('off-y-slider');
     const selMode = document.getElementById('axis-mode');
     const matrixInfo = document.getElementById('matrix-info');
 
-    // Data
     let rawList = [], groupedList = [], displayList = [];
     let isGrouped = true;
     let currentPage = 1, itemsPerPage = 0;
 
-    // INIT
+    // --- EVENTS ---
     window.onresize = () => updateLayout();
     document.addEventListener('keydown', (e) => {
         if (displayList.length && e.key === "ArrowLeft") changePage(-1);
         if (displayList.length && e.key === "ArrowRight") changePage(1);
     });
     
-    // FILE
-    document.getElementById('drop-box').onclick = () => document.getElementById('file-input').click();
-    document.getElementById('file-input').onchange = (e) => processFile(e.target.files[0]);
+    // File Handler
+    const fileInput = document.getElementById('file-input');
+    fileInput.onchange = (e) => processLocalFile(e.target.files[0]);
     window.ondragover = (e) => e.preventDefault();
-    window.ondrop = (e) => { e.preventDefault(); if(e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]); };
+    window.ondrop = (e) => { e.preventDefault(); if(e.dataTransfer.files[0]) processLocalFile(e.dataTransfer.files[0]); };
 
-    // --- LOGIC ---
+    // --- LOADING FUNCTIONS ---
 
+    // 1. Fonction Démo Spécifique
+    function loadDemo() {
+        // Lien Raw direct vers le fichier PCB
+        const demoUrl = "https://raw.githubusercontent.com/LesKaribous/Karibous-2026-PAMI/main/ECAD/MicroPAMI-2026/MicroPAMI-2026.kicad_pcb";
+        loadFromUrl(demoUrl);
+    }
+
+    // 2. Fonction URL Générique
+    async function loadFromUrl(optionalUrl = null) {
+        let url = optionalUrl || document.getElementById('url-input').value.trim();
+        if(!url) return alert("Veuillez entrer une URL.");
+
+        // Transformation magique GitHub Blob -> Raw
+        if (url.includes('github.com') && url.includes('/blob/')) {
+            url = url.replace('github.com', 'raw.githubusercontent.com').replace('/blob/', '/');
+        }
+
+        // Feedback visuel
+        document.body.classList.add('loading');
+        const btnGo = document.getElementById('btn-go');
+        const originalTxt = btnGo.innerText;
+        btnGo.innerText = "chargement...";
+
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
+            const text = await response.text();
+            
+            // Vérification basique
+            if (!text.includes('kicad_pcb') && !text.includes('(footprint') && !text.includes('(module')) {
+                throw new Error("Fichier invalide ou non accessible (CORS).");
+            }
+
+            parseKicad(text);
+            hideOverlay();
+            
+        } catch (err) {
+            alert("Erreur : " + err.message);
+        } finally {
+            btnGo.innerText = originalTxt;
+            document.body.classList.remove('loading');
+        }
+    }
+
+    // 3. Fonction Fichier Local
+    function processLocalFile(file) {
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            parseKicad(e.target.result);
+            hideOverlay();
+        };
+        reader.readAsText(file);
+    }
+
+    function hideOverlay() {
+        document.getElementById('drop-overlay').classList.add('hidden');
+        document.getElementById('pagination-bar').classList.remove('hidden');
+        loadSettings();
+    }
+
+    // --- CORE LOGIC ---
     function toggleGrouping() {
         isGrouped = !isGrouped;
         const btn = document.getElementById('btn-group');
@@ -209,8 +306,6 @@
         document.documentElement.style.setProperty('--off-x', offX + 'px');
         document.documentElement.style.setProperty('--off-y', offY + 'px');
 
-        // Dimensions dispos (On prend window.innerHeight pour être sûr d'avoir la vraie taille visible)
-        // On soustrait la hauteur du header (~55px) et footer (~50px) et offsets
         const headerH = document.querySelector('.controls').offsetHeight;
         const footerH = document.getElementById('pagination-bar').offsetHeight;
         
@@ -220,35 +315,23 @@
         let cols, rows, cardSize;
 
         if (mode === 'col') {
-            // MODE COLONNES (Comportement classique)
             cols = val;
-            // Largeur Totale = (cols * size) + ((cols-1) * gap)
-            // size = (Largeur - gaps) / cols
             cardSize = (availW - ((cols - 1) * gap)) / cols;
-            // Calcul des lignes qui rentrent
             rows = Math.floor(availH / (cardSize + gap));
         } else {
-            // MODE LIGNES (Pour forcer plus de lignes)
             rows = val;
-            // Hauteur Totale = (rows * size) + ((rows-1) * gap)
-            // size = (Hauteur - gaps) / rows
             cardSize = (availH - ((rows - 1) * gap)) / rows;
-            // Calcul des colonnes qui rentrent en largeur
             cols = Math.floor(availW / (cardSize + gap));
         }
 
-        // Sécurités
         if (cols < 1) cols = 1;
         if (rows < 1) rows = 1;
         
-        // Application CSS
         grid.style.setProperty('--cols', cols);
         grid.style.setProperty('--gap', gap + 'px');
 
-        // Feedback utilisateur
         matrixInfo.innerText = `${cols} Col x ${rows} Lig`;
 
-        // Pagination
         itemsPerPage = cols * rows;
         const totalPages = Math.ceil(displayList.length / itemsPerPage);
         if (currentPage > totalPages) currentPage = totalPages;
@@ -291,18 +374,6 @@
     }
 
     // --- PARSING ---
-    function processFile(file) {
-        if(!file) return;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            parseKicad(e.target.result);
-            document.getElementById('drop-overlay').classList.add('hidden');
-            document.getElementById('pagination-bar').classList.remove('hidden');
-            loadSettings();
-        };
-        reader.readAsText(file);
-    }
-
     function parseKicad(content) {
         rawList = [];
         let index = 0;
@@ -355,17 +426,16 @@
     }
     function naturalSort(a, b) { return a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}); }
 
-    // SAVE/LOAD
     function saveSettings() {
         const s = { 
             val: slMain.value, gap: slGap.value, x: slOffX.value, y: slOffY.value, 
             grp: isGrouped, mode: selMode.value
         };
-        localStorage.setItem('kbom_axis_prefs', JSON.stringify(s));
+        localStorage.setItem('kbom_demo_prefs', JSON.stringify(s));
         alert("Sauvegardé !");
     }
     function loadSettings() {
-        const s = JSON.parse(localStorage.getItem('kbom_axis_prefs'));
+        const s = JSON.parse(localStorage.getItem('kbom_demo_prefs'));
         if (s) {
             slMain.value = s.val; slGap.value = s.gap; slOffX.value = s.x; slOffY.value = s.y;
             selMode.value = s.mode || 'col';
